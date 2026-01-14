@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test API</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            padding: 20px;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .success {
+            color: green;
+            font-weight: bold;
+        }
+
+        .error {
+            color: red;
+            font-weight: bold;
+        }
+
+        .log {
+            background: #f4f4f4;
+            padding: 10px;
+            border: 1px solid #ddd;
+            white-space: pre-wrap;
+            margin-top: 10px;
+        }
+
+        button {
+            padding: 10px 20px;
+            cursor: pointer;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+        }
+
+        button:hover {
+            background: #0056b3;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Outil de Diagnostic API</h1>
+    <p>Cliquez sur le bouton ci-dessous pour tester la connexion à l'API et la création d'un produit de test.</p>
+
+    <button onclick="runTest()">Lancer le test</button>
+
+    <div id="results"></div>
+
+    <script>
+        const API_URL = 'http://localhost:8000';
+
+        function log(msg, type = 'info') {
+            const div = document.createElement('div');
+            div.className = type === 'error' ? 'error' : (type === 'success' ? 'success' : '');
+            div.textContent = msg;
+            document.getElementById('results').appendChild(div);
+        }
+
+        function logData(label, data) {
+            const pre = document.createElement('pre');
+            pre.className = 'log';
+            pre.textContent = label + ':\n' + JSON.stringify(data, null, 2);
+            document.getElementById('results').appendChild(pre);
+        }
+
+        async function runTest() {
+            const resultsDiv = document.getElementById('results');
+            resultsDiv.innerHTML = ''; // Clear previous results
+            log('Démarrage du test...', 'info');
+
+            try {
+                // Étape 1: Tester GET /categories (Public)
+                log('1. Test de connexion (GET /categories)...');
+                const catRes = await fetch(`${API_URL}/categories`);
+                if (!catRes.ok) throw new Error(`HTTP Error: ${catRes.status} ${catRes.statusText}`);
+                const catData = await catRes.json();
+
+                if (catData.success) {
+                    log('✓ Connexion réussie! Catégories récupérées.', 'success');
+                    logData('Catégories', catData.data.slice(0, 2)); // Show first 2
+                } else {
+                    throw new Error('API a répondu mais success=false');
+                }
+
+                // Étape 2: Login Admin (Simulation)
+                log('\n2. Test Authentification Admin (POST /login)...');
+                const loginRes = await fetch(`${API_URL}/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: 'admin@bijouterie.com', password: 'admin123' })
+                });
+
+                if (!loginRes.ok) throw new Error(`Login Error: ${loginRes.status}`);
+                const loginData = await loginRes.json();
+                log('✓ Login réussi!', 'success');
+                logData('Réponse Login', loginData);
+
+                // Étape 3: Tentative de création produit
+                // On utilise une catégorie existante ou 1 par défaut
+                const catId = catData.data[0]?.id || 1;
+
+                log('\n3. Test Création Produit (POST /admin/products)...');
+                const prodData = {
+                    category_id: catId,
+                    name: "Produit Test " + new Date().toLocaleTimeString(),
+                    description: "Description test auto",
+                    price: 999.99,
+                    weight_grams: 5.5,
+                    stock_quantity: 10,
+                    image_url: "https://via.placeholder.com/150",
+                    material: "or_18k"
+                };
+
+                const createRes = await fetch(`${API_URL}/admin/products`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${loginData.token}` // Use token if logic added later
+                    },
+                    body: JSON.stringify(prodData)
+                });
+
+                const createResult = await createRes.json();
+
+                if (createRes.ok) {
+                    log('✓ Produit créé avec succès!', 'success');
+                    logData('Produit créé', createResult);
+                } else {
+                    log('✗ Échec création produit', 'error');
+                    logData('Erreur', createResult);
+                }
+
+            } catch (err) {
+                log('❌ ERREUR CRITIQUE: ' + err.message, 'error');
+                log('Conseil: Vérifiez que le serveur PHP tourne bien sur localhost:8000 avec api/index.php comme routeur', 'info');
+            }
+        }
+    </script>
+</body>
+
+</html>
